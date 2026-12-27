@@ -19,11 +19,15 @@
 //!    once the soak period has passed.
 //! 5. Within the rollback window any council member can **roll back** a plan in
 //!    one call, which puts every contract back on the exact code it ran before.
+//!
+//! Existing contracts join through OpenZeppelin's two-step ownership transfer
+//! and leave the same way, through a handover that needs the same approvals and
+//! timelock as an upgrade.
 #![no_std]
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error,
-    symbol_short, vec, Address, BytesN, Env, Executable, String, Val, Vec,
+    symbol_short, vec, Address, BytesN, Env, Executable, IntoVal, String, Symbol, Val, Vec,
 };
 use stellar_contract_utils::upgradeable::UpgradeableClient;
 
@@ -31,6 +35,8 @@ use stellar_contract_utils::upgradeable::UpgradeableClient;
 pub const MAX_BATCH: u32 = 10;
 /// Most contracts one Convoy may manage.
 pub const MAX_FLEET: u32 = 50;
+/// `locked_by` value for a contract that is being handed to a new owner.
+pub const HANDOVER_LOCK: u64 = u64::MAX;
 /// Most council members.
 pub const MAX_COUNCIL: u32 = 10;
 
@@ -93,6 +99,8 @@ pub enum Error {
     StaleRollback = 24,
     /// The contract is part of an open plan and cannot be removed.
     TargetBusy = 25,
+    /// No handover is open for this contract.
+    UnknownHandover = 26,
 }
 
 #[contracttype]
@@ -154,13 +162,24 @@ pub struct Plan {
     pub stage_at: u64,
 }
 
+/// A pending transfer of one contract from Convoy to a new owner.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Handover {
+    pub target: Address,
+    pub new_owner: Address,
+    pub approvals: Vec<Address>,
+    /// Earliest time the handover can execute.
+    pub eta: u64,
+}
+
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Member {
     pub address: Address,
     pub label: String,
     pub added_at: u64,
-    /// Open plan that holds this contract, or 0.
+    /// Open plan that holds this contract, 0 if free, or `HANDOVER_LOCK`.
     pub locked_by: u64,
 }
 
@@ -183,6 +202,7 @@ enum Key {
     NextPlan,
     Member(Address),
     Plan(u64),
+    Handover(Address),
 }
 
 #[contractevent]
@@ -195,9 +215,27 @@ pub struct TargetAdded {
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TargetRemoved {
+pub struct HandoverProposed {
     #[topic]
     pub target: Address,
+    pub new_owner: Address,
+    pub eta: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HandoverCancelled {
+    #[topic]
+    pub target: Address,
+    pub member: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HandoverExecuted {
+    #[topic]
+    pub target: Address,
+    pub new_owner: Address,
 }
 
 #[contractevent]
@@ -299,7 +337,9 @@ impl Convoy {
 
     // ----- fleet -----
 
-    /// Add a contract to the fleet. Convoy must already be its owner.
+    /// Add a contract to the fleet. Convoy must be its owner already, or the
+    /// current owner must have started an OpenZeppelin two-step transfer to
+    /// Convoy, which this call accepts.
     pub fn add_target(e: &Env, member: Address, target: Address, label: String) {
         let _ = Self::council_auth(e, &member);
         let mut fleet = Self::fleet(e);
@@ -310,6 +350,15 @@ impl Convoy {
             panic_with_error!(e, Error::FleetFull);
         }
         Self::current_hash(e, &target);
+        if !Self::is_owned(e, &target) {
+            // A failure here means no transfer to Convoy is pending; the
+            // ownership check below then rejects the contract.
+            let _ = e.try_invoke_contract::<(), soroban_sdk::Error>(
+                &target,
+                &Symbol::new(e, "accept_ownership"),
+                Vec::<Val>::new(e),
+            );
+        }
         Self::assert_owned(e, &target);
         let m = Member {
             address: target.clone(),
@@ -324,27 +373,93 @@ impl Convoy {
         TargetAdded { target, label }.publish(e);
     }
 
-    /// Remove a contract from the fleet. It must not be part of an open plan.
-    /// Ownership stays with Convoy; hand it back with the contract's own
-    /// ownership transfer before removing it if needed.
-    pub fn remove_target(e: &Env, member: Address, target: Address) {
-        let _ = Self::council_auth(e, &member);
-        let m = Self::member(e, &target);
+    /// Start handing a contract to a new owner. This is how a contract leaves
+    /// the fleet. It needs the same approvals and timelock as an upgrade,
+    /// because a new owner can change the contract's code.
+    pub fn propose_handover(e: &Env, member: Address, target: Address, new_owner: Address) {
+        let cfg = Self::council_auth(e, &member);
+        let mut m = Self::member(e, &target);
         if m.locked_by != 0 {
             panic_with_error!(e, Error::TargetBusy);
         }
+        let eta = now(e) + cfg.delay;
+        let h = Handover {
+            target: target.clone(),
+            new_owner: new_owner.clone(),
+            approvals: vec![e, member],
+            eta,
+        };
+        m.locked_by = HANDOVER_LOCK;
+        Self::save_member(e, &m);
+        Self::save_handover(e, &h);
+        HandoverProposed {
+            target,
+            new_owner,
+            eta,
+        }
+        .publish(e);
+    }
+
+    pub fn approve_handover(e: &Env, member: Address, target: Address) -> u32 {
+        let _ = Self::council_auth(e, &member);
+        let mut h = Self::handover(e, target);
+        if h.approvals.contains(&member) {
+            panic_with_error!(e, Error::AlreadyApproved);
+        }
+        h.approvals.push_back(member);
+        Self::save_handover(e, &h);
+        h.approvals.len()
+    }
+
+    /// Any council member can stop a handover before it executes.
+    pub fn cancel_handover(e: &Env, member: Address, target: Address) {
+        let _ = Self::council_auth(e, &member);
+        let _ = Self::handover(e, target.clone());
+        let mut m = Self::member(e, &target);
+        m.locked_by = 0;
+        Self::save_member(e, &m);
+        e.storage()
+            .persistent()
+            .remove(&Key::Handover(target.clone()));
+        HandoverCancelled { target, member }.publish(e);
+    }
+
+    /// Start the two-step ownership transfer and drop the contract from the
+    /// fleet. The new owner must accept before `live_until_ledger`. If they do
+    /// not, Convoy still owns the contract and it can be added again.
+    pub fn execute_handover(e: &Env, target: Address, live_until_ledger: u32) {
+        let cfg = Self::config(e);
+        let h = Self::handover(e, target.clone());
+        if h.approvals.len() < cfg.threshold {
+            panic_with_error!(e, Error::NeedsApprovals);
+        }
+        if now(e) < h.eta {
+            panic_with_error!(e, Error::TooEarly);
+        }
+        if now(e) > h.eta + cfg.grace {
+            panic_with_error!(e, Error::Expired);
+        }
+        e.storage()
+            .persistent()
+            .remove(&Key::Handover(target.clone()));
         e.storage()
             .persistent()
             .remove(&Key::Member(target.clone()));
-        let fleet = Self::fleet(e);
-        let mut next = Vec::new(e);
-        for a in fleet.iter() {
-            if a != target {
-                next.push_back(a);
-            }
+        let mut fleet = Self::fleet(e);
+        if let Some(i) = fleet.first_index_of(&target) {
+            fleet.remove(i);
         }
-        e.storage().instance().set(&Key::Fleet, &next);
-        TargetRemoved { target }.publish(e);
+        e.storage().instance().set(&Key::Fleet, &fleet);
+        e.invoke_contract::<()>(
+            &target,
+            &Symbol::new(e, "transfer_ownership"),
+            vec![e, h.new_owner.into_val(e), live_until_ledger.into_val(e)],
+        );
+        HandoverExecuted {
+            target,
+            new_owner: h.new_owner,
+        }
+        .publish(e);
     }
 
     // ----- plans -----
@@ -522,14 +637,16 @@ impl Convoy {
 
     /// Put every contract the plan touched back on the code it ran before.
     /// One council member is enough: rollback only restores code the fleet
-    /// was already running, and the window is short.
+    /// was already running. A finished plan can be rolled back only inside the
+    /// window. A plan paused at its canary stage can always be rolled back, so
+    /// it can never get stuck half way.
     pub fn rollback(e: &Env, member: Address, plan_id: u64) -> u32 {
         let cfg = Self::council_auth(e, &member);
         let mut plan = Self::plan(e, plan_id);
         if plan.status != Status::Executed && plan.status != Status::Canary {
             panic_with_error!(e, Error::WrongStatus);
         }
-        if now(e) > plan.stage_at + cfg.rollback_window {
+        if plan.status == Status::Executed && now(e) > plan.stage_at + cfg.rollback_window {
             panic_with_error!(e, Error::RollbackClosed);
         }
         let me = e.current_contract_address();
@@ -605,6 +722,13 @@ impl Convoy {
             .unwrap_or_else(|| panic_with_error!(e, Error::UnknownPlan))
     }
 
+    pub fn handover(e: &Env, target: Address) -> Handover {
+        e.storage()
+            .persistent()
+            .get(&Key::Handover(target))
+            .unwrap_or_else(|| panic_with_error!(e, Error::UnknownHandover))
+    }
+
     pub fn plan_count(e: &Env) -> u64 {
         e.storage()
             .instance()
@@ -634,6 +758,14 @@ impl Convoy {
     fn save_member(e: &Env, m: &Member) {
         let key = Key::Member(m.address.clone());
         e.storage().persistent().set(&key, m);
+        e.storage()
+            .persistent()
+            .extend_ttl(&key, BUMP_THRESHOLD, BUMP_TO);
+    }
+
+    fn save_handover(e: &Env, h: &Handover) {
+        let key = Key::Handover(h.target.clone());
+        e.storage().persistent().set(&key, h);
         e.storage()
             .persistent()
             .extend_ttl(&key, BUMP_THRESHOLD, BUMP_TO);
@@ -670,16 +802,18 @@ impl Convoy {
         }
     }
 
-    fn assert_owned(e: &Env, target: &Address) {
+    fn is_owned(e: &Env, target: &Address) -> bool {
         let owner = e.try_invoke_contract::<Option<Address>, soroban_sdk::Error>(
             target,
             &symbol_short!("get_owner"),
             Vec::<Val>::new(e),
         );
-        let me = e.current_contract_address();
-        match owner {
-            Ok(Ok(Some(o))) if o == me => {}
-            _ => panic_with_error!(e, Error::NotOwnedByConvoy),
+        matches!(owner, Ok(Ok(Some(o))) if o == e.current_contract_address())
+    }
+
+    fn assert_owned(e: &Env, target: &Address) {
+        if !Self::is_owned(e, target) {
+            panic_with_error!(e, Error::NotOwnedByConvoy);
         }
     }
 

@@ -1,0 +1,98 @@
+{
+  "network": "testnet",
+  "convoy": "CDFFSL3RYXKOPR4ZAQNZ6APAQX4IWYF3RVS7EBAU7PMECY2CWEAYCCYW",
+  "council": [
+    "GAQ4SPBH4VHG4Q5YPD7FZFOCU5HRRWJASGNINULX5IIIWAQXSTG2FDDR",
+    "GBPVFNXHT2CQEUUCS546FXFOV4XSSHZMC3CHNBS5ZMT2WZIFUABL54HH",
+    "GBUC4BPCMAKAU4J5B2BRXQOWHULQGLUZ5MXRBTJUB6BOLXDR5EZGSNII"
+  ],
+  "threshold": 2,
+  "delay": 60,
+  "soak": 30,
+  "wasm": {
+    "convoy": "65f1cdb294676485b796ae99a57f81ed0d82ec3524ae58c31dc6c2a5cc1d9a48",
+    "pool_v1": "480b765fe37fe5fa83578f85a91274ac81c0b9bbdbc62b0e7a474d5e38212d71",
+    "pool_v2": "4e9e024d77eb0e0f1c69ef115094c0def2fbafc6ddb9a3693fde1e5988d7b9eb",
+    "pool_v2_broken": "500a27e659c31e1364928488f71137783232070e165f87b9350626ef67baac70"
+  },
+  "fleet": [
+    {
+      "name": "Lagos pool",
+      "id": "CD3TMQQTCS6QH3YEMX2KYV7ZJ2FXBILS32VZLZHY4WOBY7UD5ZH7HMBO"
+    },
+    {
+      "name": "Accra pool",
+      "id": "CA5DG2X3JRJ44Y5KY7POZNKUSZVF6QI45WRUMCRNMPRI5ACXOLXMFJKS"
+    },
+    {
+      "name": "Nairobi pool",
+      "id": "CARD4TAMPDC2Z2SVY4ZV7Z4CAY43EZBJHXZ2EYJBGPIYWAVUEJHOIFOU"
+    }
+  ],
+  "transactions": [
+    {
+      "step": "add_target Lagos",
+      "hash": "8740f1b8abbf097f2526d770768697282d8ab0693103e054f54c810adaa22bda"
+    },
+    {
+      "step": "add_target Accra",
+      "hash": "a9f1368b3d924403bce50fcd3d33d2f75ea5d9428864744ff7811c4538bb499c"
+    },
+    {
+      "step": "transfer_ownership Nairobi to Convoy",
+      "hash": "d5f48cf3d5fc60b5375a0a50c6be79919874ab458d927a6daa2d989186c9ab4c"
+    },
+    {
+      "step": "add_target Nairobi",
+      "hash": "fbfc61811ba9e266f00cfc81de8f32a3d1176f453326b8af8a1299a68d1ac0a1"
+    },
+    {
+      "step": "deposit Lagos",
+      "hash": "d846697c93c2e034840794d844d15acd3dea1606151bdfdcaac57e6f00507bee"
+    },
+    {
+      "step": "propose plan 1",
+      "hash": "2079a2d93f5c307f77bb97aad37fed7f83c3216a384564e602abb021f5456227"
+    },
+    {
+      "step": "approve plan 1",
+      "hash": "f7bd0442f5b2d6044fda168d777b3e05b4251ffa320d42d8751731fb873bffd3"
+    },
+    {
+      "step": "execute plan 1 (canary: Canary)",
+      "hash": "1c62473a696ad153b0fb5b48819ab961cb53ad2b4c5c433f4445057f460dfd97"
+    },
+    {
+      "step": "execute plan 1 (rest: Executed)",
+      "hash": "f814d020acff61e382d4ff4c1c5703fa41e6feb285519e10218585061a73e1bb"
+    },
+    {
+      "step": "propose plan 2",
+      "hash": "01d9bf6fa19aed60c851b8f6a0ecab6d651a849e9c2da41b7bb0349bedf02b4a"
+    },
+    {
+      "step": "approve plan 2",
+      "hash": "0554d0cebe85be835147e44a521360bcd5f5c28b04a9f721a60c66c70bd8c2cd"
+    },
+    {
+      "step": "cancel plan 2",
+      "hash": "257c8a2d5e940c4cdac86f7c33444b31bbddc1b719811bced34ea421444defca"
+    },
+    {
+      "step": "rollback plan 1 (3 contracts)",
+      "hash": "0ce8d9a8bf3fb351eed833ac802885b927aa222ee46955640e62f1acba4fead0"
+    },
+    {
+      "step": "propose plan 3",
+      "hash": "f5b074168a2d02066451848ec7c0a6c90581d6c26018260524b3d74077f8f2ff"
+    },
+    {
+      "step": "approve plan 3",
+      "hash": "c8cff1d3a157ede507f8e15005aaa692ca8af1011f8adcaf7eb4caba8f3e5215"
+    },
+    {
+      "step": "execute plan 3 (Executed)",
+      "hash": "3def6076c07f99d75fe422dd0de83499bb935ce7e0e091fc33f416e3def42ed6"
+    }
+  ]
+}

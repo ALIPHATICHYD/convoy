@@ -359,7 +359,7 @@ fn proposal_safety_checks() {
         Error::TargetLocked,
     );
     assert_err(
-        w.convoy.try_remove_target(c, &w.pools[0]),
+        w.convoy.try_propose_handover(c, &w.pools[0], &outsider),
         Error::TargetBusy,
     );
 }
@@ -426,4 +426,90 @@ fn max_batch_fits_the_budget() {
         MAX_BATCH,
         w.e.cost_estimate().resources()
     );
+}
+
+#[test]
+fn existing_contract_joins_through_two_step_transfer() {
+    let w = world(0);
+    let founder = Address::generate(&w.e);
+    let name = String::from_str(&w.e, "Existing");
+    let id = w.e.register(pool::WASM, (founder, name.clone()));
+    let live_until = w.e.ledger().sequence() + 1_000;
+    pool::Client::new(&w.e, &id).transfer_ownership(&w.convoy.address, &live_until);
+    w.convoy.add_target(&w.council[0], &id, &name);
+    assert_eq!(
+        pool::Client::new(&w.e, &id).get_owner(),
+        Some(w.convoy.address.clone())
+    );
+    assert_eq!(w.convoy.fleet().len(), 1);
+}
+
+#[test]
+fn handover_needs_approvals_and_timelock_then_frees_the_contract() {
+    let w = world(2);
+    let next = Address::generate(&w.e);
+    let live_until = w.e.ledger().sequence() + 1_000;
+    let t = &w.pools[0];
+    w.convoy.propose_handover(&w.council[0], t, &next);
+    // Held while the handover is open.
+    assert_err(
+        w.convoy
+            .try_propose(&w.council[0], &up(&w, &[0], &w.v2, 2), &0, &note(&w)),
+        Error::TargetLocked,
+    );
+    skip(&w, DELAY - 1);
+    assert_err(
+        w.convoy.try_execute_handover(t, &live_until),
+        Error::NeedsApprovals,
+    );
+    w.convoy.approve_handover(&w.council[1], t);
+    assert_err(
+        w.convoy.try_execute_handover(t, &live_until),
+        Error::TooEarly,
+    );
+    skip(&w, 1);
+    w.convoy.execute_handover(t, &live_until);
+    let p = pool::Client::new(&w.e, t);
+    p.accept_ownership();
+    assert_eq!(p.get_owner(), Some(next));
+    assert_eq!(w.convoy.fleet(), vec![&w.e, w.pools[1].clone()]);
+}
+
+#[test]
+fn cancelled_handover_frees_the_target() {
+    let w = world(1);
+    w.convoy
+        .propose_handover(&w.council[0], &w.pools[0], &Address::generate(&w.e));
+    w.convoy.cancel_handover(&w.council[2], &w.pools[0]);
+    assert_err(w.convoy.try_handover(&w.pools[0]), Error::UnknownHandover);
+    w.convoy
+        .propose(&w.council[0], &up(&w, &[0], &w.v2, 2), &0, &note(&w));
+}
+
+#[test]
+fn stalled_canary_can_be_rolled_back_after_the_window() {
+    let w = world(2);
+    let id = w
+        .convoy
+        .propose(&w.council[0], &up(&w, &[0, 1], &w.v2, 2), &1, &note(&w));
+    w.convoy.approve(&w.council[1], &id);
+    skip(&w, DELAY);
+    w.convoy.execute(&id);
+    skip(&w, WINDOW * 10);
+    assert_eq!(w.convoy.rollback(&w.council[0], &id), 1);
+    assert_eq!(hash_of(&w, &w.pools[0]), w.v1);
+    assert_eq!(w.convoy.fleet_status().get_unchecked(0).locked_by, 0);
+}
+
+#[test]
+fn council_actions_need_a_real_signature() {
+    let w = world(1);
+    let id = w
+        .convoy
+        .propose(&w.council[0], &up(&w, &[0], &w.v2, 2), &0, &note(&w));
+    // Drop the mocked signatures: naming a council member is not enough.
+    w.e.set_auths(&[]);
+    assert!(w.convoy.try_approve(&w.council[1], &id).is_err());
+    assert!(w.convoy.try_cancel(&w.council[1], &id).is_err());
+    assert_eq!(w.convoy.plan(&id).approvals.len(), 1);
 }
