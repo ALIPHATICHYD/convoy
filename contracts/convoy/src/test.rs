@@ -104,11 +104,11 @@ fn skip(w: &World, secs: u64) {
     w.e.ledger().set_timestamp(t + secs);
 }
 
-fn assert_err<T: core::fmt::Debug, E: core::fmt::Debug>(
+fn assert_err<T: core::fmt::Debug, E>(
     r: Result<T, Result<E, soroban_sdk::InvokeError>>,
     want: Error,
 ) where
-    E: Into<soroban_sdk::Error> + Clone,
+    E: Into<soroban_sdk::Error> + core::fmt::Debug,
 {
     match r {
         Err(Ok(err)) => assert_eq!(
