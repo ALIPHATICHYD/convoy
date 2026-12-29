@@ -17,10 +17,10 @@ const allowHttp = RPC_URL.startsWith("http://");
 export const server = new rpc.Server(RPC_URL, { allowHttp });
 
 /** Names for the code hashes we know about, so the board can say "v2" instead of a hash. */
-export const RELEASES: Record<string, string> = {
-  [deployment.wasm.pool_v1]: "pool v1",
-  [deployment.wasm.pool_v2]: "pool v2",
-  [deployment.wasm.pool_v2_broken]: "pool v2 (bad build)",
+export const RELEASES: Record<string, { label: string; kind: "v1" | "v2" | "bad" }> = {
+  [deployment.wasm.pool_v1]: { label: "Version 1", kind: "v1" },
+  [deployment.wasm.pool_v2]: { label: "Version 2", kind: "v2" },
+  [deployment.wasm.pool_v2_broken]: { label: "Bad build", kind: "bad" },
 };
 
 export const ERRORS: Record<number, string> = {
@@ -40,7 +40,7 @@ export const ERRORS: Record<number, string> = {
   14: "Already approved",
   15: "Plan is not in the right state",
   16: "Needs more approvals",
-  17: "Timelock has not passed",
+  17: "The waiting time is not over yet",
   18: "Plan expired",
   19: "Code changed outside Convoy",
   20: "Ledger shows a different code hash",
@@ -182,7 +182,7 @@ export async function snapshot(): Promise<Snapshot> {
         const c = await client(id);
         const tx = await c.execute({ plan_id: p.id });
         void tx.result;
-        return { ...p, dryRun: { ok: true, message: "Would pass every check now" } };
+        return { ...p, dryRun: { ok: true, message: "every contract would pass its checks right now" } };
       } catch (e) {
         return { ...p, dryRun: { ok: false, message: explainError(e) } };
       }

@@ -49,8 +49,10 @@ cd web && npm ci && npm run dev     # http://localhost:5173
 It opens on the recorded testnet fleet below. To drive it yourself, install the
 Varial wallet (formerly Freighter), switch it to testnet and press **Launch a
 practice fleet**. Five signatures deploy a Convoy that only your wallet controls,
-plus two demo pools. Then propose `pool v2`, wait 30 seconds, execute, roll back.
-Try `pool v2 (bad build)` too, and see the dry run refuse it.
+plus two demo pools. A "Your first release" checklist then walks you through
+proposing Version 2, sending it, and rolling it back.
+Try `Bad build` too, and see the test run refuse it. New to this? Press
+"Show me how it works" for a two-minute guide that needs no wallet.
 
 **The tests.** Needs Rust. They swap the real compiled Wasm in `artifacts/`.
 
@@ -120,7 +122,7 @@ anyone  ──execute──────────▶   │    ◀─ledger has
 
 - `contracts/convoy`: the fleet contract.
 - `contracts/fleet-pool`: a small demo contract, built as v1, v2 and a broken v2.
-- `web`: the dashboard. It reads each contract's interface from chain, and
+- `web`: the dashboard and the beginner's guide. It reads each contract's interface from chain, and
   simulates `execute` for every open plan so you see the result before anyone signs.
 - `artifacts`: the compiled Wasm. The tests use it, and its hashes match the table above.
 
