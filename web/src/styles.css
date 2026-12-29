@@ -108,6 +108,14 @@ a {
 .btn.quiet:hover:not(:disabled) {
   border-color: var(--paper);
 }
+.btn.plain {
+  padding-inline: 10px;
+  background: none;
+  color: var(--paper);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .btn.solid {
   background: var(--field);
   color: var(--paper);
@@ -276,22 +284,26 @@ button.person:disabled:not(.yes) {
 
 .road {
   position: relative;
-  height: clamp(210px, 38dvh, 330px);
+  height: clamp(300px, 50dvh, 440px);
+  margin-top: calc(-1 * clamp(40px, 9dvh, 80px));
+}
+.hero-body {
+  position: relative;
+  z-index: 1;
 }
 .road canvas {
-  position: absolute;
-  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
   image-rendering: pixelated;
 }
 .tags {
   position: absolute;
-  z-index: 1;
-  inset: 0 0 auto;
+  inset: auto 0 10px;
   display: grid;
   text-align: center;
-  line-height: 1.25;
+  line-height: 1.2;
+  color: var(--paper);
 }
 .tags b,
 .tags span {
@@ -395,8 +407,9 @@ button.person:disabled:not(.yes) {
 }
 .fleet li {
   display: grid;
-  grid-template-columns: 1.5fr 1fr 1.3fr 1fr 1fr;
-  gap: 16px;
+  grid-template-columns: 132px 1.4fr 1fr 1.3fr 1fr 1fr;
+  align-items: center;
+  gap: 16px 20px;
   padding: 18px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -405,6 +418,11 @@ button.person:disabled:not(.yes) {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
+}
+.lorry {
+  width: 132px;
+  height: auto;
+  image-rendering: pixelated;
 }
 .cap {
   font-size: 15px;
@@ -719,13 +737,21 @@ legend {
 }
 
 .foot {
+  overflow: hidden;
+  background: var(--field);
+  color: var(--paper);
+}
+.foot .road {
+  height: 300px;
+  margin-top: 0;
+}
+.foot-line {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 20px;
   align-items: baseline;
-  padding: 26px clamp(20px, 4vw, 56px);
-  background: var(--field);
-  color: var(--paper);
+  padding: 22px clamp(20px, 4vw, 56px);
+  background: oklch(0.17 0.035 165);
 }
 .foot a {
   overflow-wrap: anywhere;
@@ -800,8 +826,11 @@ legend {
     flex-wrap: wrap;
   }
   .steps {
-    flex-basis: 100%;
+    flex: 1 1 60%;
     max-width: none;
+  }
+  .btn.sound {
+    padding-inline: 0;
   }
   .guide-nav .btn {
     padding-inline: 14px;
@@ -809,8 +838,12 @@ legend {
   .guide-nav .btn.sign {
     margin-left: auto;
   }
+  .road,
+  .foot .road {
+    height: 220px;
+  }
   .road {
-    height: 180px;
+    margin-top: -24px;
   }
   .tags {
     font-size: 15px;
@@ -824,8 +857,8 @@ legend {
   .fleet li {
     grid-template-columns: 1fr 1fr;
   }
-  .fleet li > div:first-child {
-    grid-column: 1 / -1;
+  .fleet .lorry {
+    width: 118px;
   }
   .try {
     flex-direction: column;

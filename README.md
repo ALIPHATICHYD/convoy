@@ -122,7 +122,7 @@ anyone  ──execute──────────▶   │    ◀─ledger has
 
 - `contracts/convoy`: the fleet contract.
 - `contracts/fleet-pool`: a small demo contract, built as v1, v2 and a broken v2.
-- `web`: the dashboard and the beginner's guide. It reads each contract's interface from chain, and
+- `web`: the dashboard and the beginner's guide. `src/scene.ts` draws the lorries. It reads each contract's interface from chain, and
   simulates `execute` for every open plan so you see the result before anyone signs.
 - `artifacts`: the compiled Wasm. The tests use it, and its hashes match the table above.
 

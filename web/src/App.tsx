@@ -1,6 +1,8 @@
 import { ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Buffer } from "buffer";
 import { Hero } from "./Hero";
+import { LorryPicture, Road } from "./Road";
+import { Cargo } from "./scene";
 import {
   CONVOY_ID,
   ChainEvent,
@@ -116,6 +118,10 @@ export default function App() {
     }
   }
 
+  const parked = useMemo(
+    () => (snap?.fleet ?? []).slice(0, 4).map((m) => ({ name: m.label, cargo: cargoOf(hex(m.wasm_hash)) })),
+    [snap],
+  );
   const nameOf = (a: string) => snap?.fleet.find((m) => m.address === a)?.label ?? short(a, 5);
 
   const header = (
@@ -179,6 +185,7 @@ export default function App() {
                   const h = hex(m.wasm_hash);
                   return (
                     <li key={m.address}>
+                      <LorryPicture cargo={cargoOf(h)} />
                       <div>
                         <h3>{m.label}</h3>
                         <a className="addr" href={`${EXPLORER}/contract/${m.address}`} target="_blank" rel="noreferrer">
@@ -333,10 +340,13 @@ fn health() -> bool`}</code>
       </main>
 
       <footer className="foot">
+        {parked.length > 0 && <Road lorries={parked} speed={0.5} night label="The live fleet" />}
+        <div className="foot-line">
         <span>Convoy contract on testnet</span>
         <a className="addr" href={`${EXPLORER}/contract/${CONVOY_ID}`} target="_blank" rel="noreferrer">
           {CONVOY_ID}
         </a>
+        </div>
       </footer>
 
       {toast && (
@@ -701,6 +711,11 @@ function heldBy(id: bigint) {
 
 function releaseName(hash: string) {
   return RELEASES[hash]?.label ?? short(hash, 4);
+}
+
+/** The load a contract's lorry carries. Unknown code shows as a plain first version. */
+function cargoOf(hash: string): Cargo {
+  return ({ v1: "1", v2: "2", bad: "!" } as const)[RELEASES[hash]?.kind ?? "v1"];
 }
 
 function Release({ hash }: { hash: string }) {
