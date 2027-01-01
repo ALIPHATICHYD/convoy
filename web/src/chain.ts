@@ -259,6 +259,9 @@ export async function events(latestLedger: number, ledgerTime: number, since: nu
 export async function connectWallet(): Promise<string> {
   const c = await varial.isConnected();
   if (!c.isConnected) throw new Error("Install the Varial (formerly Freighter) wallet extension to sign.");
+  const net = await varial.getNetwork();
+  if (!net.error && net.networkPassphrase && net.networkPassphrase !== NETWORK_PASSPHRASE)
+    throw new Error("Switch your wallet to Test Net, then try again.");
   const r = await varial.requestAccess();
   if (r.error) throw new Error(r.error.message ?? "Wallet refused access");
   return r.address;

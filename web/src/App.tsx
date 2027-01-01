@@ -81,9 +81,11 @@ export default function App() {
 
   const act: Act = async (label, method, args) => {
     if (!wallet) return;
+    const signer = await connect();
+    if (!signer) return;
     setToast({ kind: "busy", text: `${label}: confirm in your wallet` });
     try {
-      const r = await send(wallet, method, args);
+      const r = await send(signer, method, args);
       setToast({ kind: "ok", text: `${label}: done`, hash: r.hash });
       refresh();
     } catch (e) {
@@ -91,6 +93,9 @@ export default function App() {
     }
   };
 
+  // Also runs before every signature. The wallet approves a site per account and
+  // network, so switching either one needs a new approval. If it is already
+  // approved, the wallet answers without a popup.
   async function connect(): Promise<string | null> {
     try {
       const a = await connectWallet();
@@ -103,7 +108,7 @@ export default function App() {
   }
 
   async function practice() {
-    const signer = wallet ?? (await connect());
+    const signer = await connect();
     if (!signer) return;
     setLaunching(true);
     try {
