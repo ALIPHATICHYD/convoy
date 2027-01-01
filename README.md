@@ -150,7 +150,7 @@ the SDK's estimate (`max_batch_fits_the_budget`).
 - The pools track balances as plain numbers. They hold no real tokens; they are
   there to be upgraded.
 - The demo fleet uses a 60 second timelock so a judge can watch it. Use days.
-- The dashboard signs with Varial. Its signing flow was tested end to end on
-  testnet with a scripted stand-in for the wallet, not the extension itself.
+- The dashboard signs with Varial only. The whole flow (launch, propose, upgrade,
+  roll back) was tested by hand on testnet with the real extension in Chrome.
 
 Built for Stellar Hacks: Full Orbit, December 2026. MIT licensed.
